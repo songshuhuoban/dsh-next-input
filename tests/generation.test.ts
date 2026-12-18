@@ -16,6 +16,14 @@ function modelInfo(efforts: string[]): LlmResolvedModelInfo {
   return { provider: 'inherited-provider', id: 'inherited-model', name: 'Inherited model',
     reasoning: { efforts: efforts.map(id => ({ id: ReasoningEffortId(id), name: id })) } };
 }
+const SUGGESTION_PREAMBLE = "The JSON below is conversation data; the last message is from the assistant. Write ONLY the next message from the human user to the assistant, in the human user's own voice.\n\n";
+function suggestionPayload(call: GenerateOptions): unknown {
+  const block = call.messages[0].content[0];
+  assert.equal(block.type, 'text');
+  const text = (block as { type: 'text'; text: string }).text;
+  assert.ok(text.startsWith(SUGGESTION_PREAMBLE));
+  return JSON.parse(text.slice(SUGGESTION_PREAMBLE.length));
+}
 
 test('auxiliary calls use only explicitly advertised off/none efforts and keep their actual purpose', async () => {
   for (const supported of [['high', 'off'], ['none', 'off'], ['high', 'none']]) {
@@ -106,9 +114,17 @@ test('integrated stream inherits provider/model and sends one tool-free JSON-fra
   assert.equal(calls[0].tools, undefined);
   assert.equal(calls[0].sessionId, undefined);
   assert.equal(calls[0].messages.length, 1);
-  const inputText = calls[0].messages[0].content[0];
-  assert.equal(inputText.type, 'text');
-  assert.deepEqual(JSON.parse((inputText as { text: string }).text), { summary: null, recent: args(llm).transcript });
+  assert.deepEqual(suggestionPayload(calls[0]), { summary: null, recent: args(llm).transcript });
+});
+
+test('suggestion prompt assigns only the human user voice', async () => {
+  const { llm, calls } = fixture([{ type: 'text-delta', index: 0, text: '请继续。' }, { type: 'finish', reason: { kind: 'stop' } }]);
+  await generateSuggestion(args(llm));
+  assert.match(calls[0].system!, /You write the next message the HUMAN USER/u);
+  assert.match(calls[0].system!, /must never write its reply/u);
+  assert.match(calls[0].system!, /human user's first-person voice/u);
+  const block = calls[0].messages[0].content[0] as { type: 'text'; text: string };
+  assert.match(block.text, /Write ONLY the next message from the human user to the assistant/u);
 });
 
 test('interleaved reasoning is ignored and final text blocks replace accumulated deltas', async () => {
@@ -174,8 +190,7 @@ test('a hanging adapter cannot hold cancellation open, even if iterator.return a
 test('summary and recent context are JSON-framed together in the suggestion request', async () => {
   const { llm, calls } = fixture([{ type: 'text-delta', index: 0, text: '请继续检查' }, { type: 'finish', reason: { kind: 'stop' } }]);
   await generateSuggestion({ ...args(llm), summary: '用户要求使用中文并保留原始 API。' });
-  const content = calls[0].messages[0].content[0] as { type: 'text'; text: string };
-  assert.deepEqual(JSON.parse(content.text), { summary: '用户要求使用中文并保留原始 API。', recent: args(llm).transcript });
+  assert.deepEqual(suggestionPayload(calls[0]), { summary: '用户要求使用中文并保留原始 API。', recent: args(llm).transcript });
 });
 
 test('a native compaction checkpoint may provide the entire remaining conversation context', async () => {

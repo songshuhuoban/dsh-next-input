@@ -9,6 +9,12 @@ import { DEFAULT_CONFIG, RPC_ENDPOINT, type NextInputConfig, type SuggestionRequ
 
 const request: SuggestionRequest = { sessionId: 'session-1', roundId: '20', requestId: 1, requestedAt: 100 };
 const signal = () => new AbortController().signal;
+function parseSuggestionContext(call: GenerateOptions) {
+  const framed = call.messages[0].content[0] as { text: string };
+  const start = framed.text.indexOf('{');
+  assert.notEqual(start, -1);
+  return JSON.parse(framed.text.slice(start));
+}
 function setup(stream?: (options: GenerateOptions) => AsyncIterable<StreamChunk>) {
   const state = { status: 'idle', origin: 'human', live: true, pending: 0,
     events: [{ type: 'turn/end', seq: 20, data: { reason: { kind: 'completed' } } }] };
@@ -153,8 +159,7 @@ test('long history is summarized before suggesting and unchanged context reuses 
   assert.equal(fixture.calls.length, 2);
   assert.equal(fixture.calls[0].purpose, 'compaction');
   assert.ok(fixture.calls.every(call => call.sessionId === 'session-1'));
-  const framed = fixture.calls[1].messages[0].content[0] as { text: string };
-  const suggestionContext = JSON.parse(framed.text);
+  const suggestionContext = parseSuggestionContext(fixture.calls[1]);
   assert.equal(suggestionContext.summary, '用户要求保留 API，使用中文；尚待测试。');
   assert.equal(suggestionContext.recent.length, 8);
   assert.equal(suggestionContext.recent.at(-1).text, '助手回复 23：接下来检查测试。');
@@ -177,8 +182,7 @@ test('a completed over-target summary reaches suggestion generation without losi
   const result = await fixture.host.suggest(request, signal());
   assert.equal(result.ok && result.value.suggestion, '请继续验证测试。');
   assert.equal(fixture.calls.length, 2);
-  const framed = fixture.calls[1].messages[0].content[0] as { text: string };
-  assert.equal(JSON.parse(framed.text).summary, summary);
+  assert.equal(parseSuggestionContext(fixture.calls[1]).summary, summary);
 });
 
 test('a suggestion retry reuses a successful compression and never appends auxiliary messages', async () => {
