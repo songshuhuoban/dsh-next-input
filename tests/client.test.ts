@@ -155,10 +155,11 @@ async function harness() {
   };
 }
 
-test('client waits for the DSH 0.3 session status service', async () => {
+test('client waits for the DSH 0.4 session status service', async () => {
   const plugin = await browserPlugin();
   assert.ok(plugin.inject.includes('uiSession'));
-  assert.ok(plugin.inject.includes('uiSession.sessionStatus'));
+  assert.ok(plugin.inject.includes('uiSession:sessionStatus'));
+  assert.ok(!plugin.inject.includes('uiSession.sessionStatus'));
 });
 
 test('subagent sessions do not request suggestions', async () => {
@@ -238,6 +239,43 @@ test('live store guards reject Tab and responses before a React render catches u
     assert.equal(h.placeholder, 'Default');
     assert.equal(h.tab().defaultPrevented, false);
     assert.equal(a.input.getSnapshot().draft, 'manual ');
+  } finally { await h.close(); }
+});
+
+test('running status blocks suggestions and a busy flicker does not resubmit a settled round', async () => {
+  const h = await harness();
+  try {
+    const a = h.addSession('A', 10);
+    const statusFor = (running: boolean) => ({
+      running, pendingInteraction: undefined, completionUnread: false, completionFailed: false,
+    });
+    h.status.set(new Map([['A', statusFor(true)]]));
+    h.render('A');
+    await h.settle();
+    assert.equal(h.requests.length, 0);
+    assert.equal(h.placeholder, 'Default');
+    assert.equal(h.tab().defaultPrevented, false);
+
+    h.status.set(new Map([['A', statusFor(false)]]));
+    await h.settle();
+    assert.equal(h.requests.length, 1);
+    h.requests[0].finish('Suggested after completion');
+    await h.settle();
+    assert.equal(h.placeholder, 'Suggested after completion');
+
+    h.status.set(new Map([['A', statusFor(true)]]));
+    await h.settle();
+    assert.equal(h.placeholder, 'Default');
+    assert.equal(h.tab().defaultPrevented, false);
+    h.status.set(new Map([['A', statusFor(false)]]));
+    await h.settle();
+    assert.equal(h.requests.length, 1, 'the settled round must not be requested again after a busy flicker');
+    assert.equal(h.placeholder, 'Default');
+
+    a.eventSource.set({ entries: [{ type: 'event', event: { type: 'turn/end', seq: 20, data: {}, time: 2 } }] });
+    await h.settle();
+    assert.equal(h.requests.length, 2);
+    assert.equal(h.requests[1].payload.roundId, '20');
   } finally { await h.close(); }
 });
 

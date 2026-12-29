@@ -4,7 +4,7 @@
 
 插件直接沿用当前会话的模型和凭据，无需另填 API Key。
 
-**支持版本：** DSH **0.3.0-rc.2 至 0.3.x**，插件 **0.3.0** 已通过 DSH 0.3.0-rc.3 SDK 自动测试。`engines.dsh` 会拒绝 0.2.x 以及 0.4.0 及之后的版本，避免在接口不兼容时被误加载。
+**支持版本：** DSH **0.4.0-rc.1 至 0.4.x**，插件 **0.3.1** 已通过 DSH 0.4.0-rc.1 SDK 自动测试。`engines.dsh` 会拒绝 0.3.x 及更早版本和 0.5.0 及之后的版本，避免在接口不兼容时被误加载。
 
 [npm 包](https://www.npmjs.com/package/dsh-next-input) · [问题反馈](https://github.com/songshuhuoban/dsh-next-input/issues)
 
@@ -16,7 +16,7 @@
 2. 在 **包名或地址** 中输入：
 
    ```text
-   dsh-next-input@0.3.0
+   dsh-next-input@0.3.1
    ```
 
 3. 点击 **安装**。
@@ -33,10 +33,10 @@
 
 ### 命令行（CLI Web 版）
 
-使用 DSH **0.3.0-rc.2** 的 CLI，执行：
+使用 DSH **0.4.0-rc.1** 的 CLI，执行：
 
 ```sh
-dsh plugin --profile web add dsh-next-input@0.3.0 --registry=https://registry.npmjs.org/
+dsh plugin --profile web add dsh-next-input@0.3.1 --registry=https://registry.npmjs.org/
 ```
 
 安装完成后，重新启动该 Web 实例并刷新页面。
@@ -76,7 +76,7 @@ CLI 的 `web` 环境和桌面版分别管理插件。使用桌面版时，请按
 
 桌面版暂不自动更新插件。升级时，先在插件详情页卸载旧版，再通过 **添加插件** 安装新版本并启用。
 
-如果旧版安装失败，可以返回编辑，将包名改为 `dsh-next-input@0.3.0` 后重新安装。插件 `0.1.0` 仅支持 DSH `0.1.7-rc.2`；插件 `0.2.1` 支持 DSH `0.2.0-rc.2`；插件 `0.2.2` 支持 DSH `0.2.1-rc.2`；插件 `0.2.3` 至 `0.2.10` 支持 DSH `0.2.1-rc.2` 及更高 0.2.x 版本；插件 `0.3.0` 适配 DSH `0.3.0-rc.2` 至 0.3.x。
+如果旧版安装失败，可以返回编辑，将包名改为 `dsh-next-input@0.3.1` 后重新安装。插件 `0.1.0` 仅支持 DSH `0.1.7-rc.2`；插件 `0.2.1` 支持 DSH `0.2.0-rc.2`；插件 `0.2.2` 支持 DSH `0.2.1-rc.2`；插件 `0.2.3` 至 `0.2.10` 支持 DSH `0.2.1-rc.2` 及更高 0.2.x 版本；插件 `0.3.0` 适配 DSH `0.3.0-rc.2` 至 0.3.x；插件 `0.3.1` 适配 DSH `0.4.0-rc.1` 至 0.4.x。
 
 也可以从 [GitHub Release](https://github.com/songshuhuoban/dsh-next-input/releases) 下载预构建的 `dsh-next-input.tgz`，在桌面安装窗口中填写下载文件的完整路径后安装。
 
@@ -86,11 +86,11 @@ CLI 的 `web` 环境和桌面版分别管理插件。使用桌面版时，请按
 
 ### 建议如何生成
 
-插件只在助手本轮全部结束、没有待处理输入时请求建议。新会话、新回合、发送消息或开始执行任务时，会立即清除上一轮建议。
+插件只在助手本轮全部结束、没有待处理输入且会话状态表的 `running` 不为 `true` 时请求建议。新会话、新回合、发送消息或开始执行任务时，会立即清除上一轮建议。
 
 每个请求带有会话、回合、递增请求 ID 和时间戳。多个结果同时返回时，仅接受当前轮次中最新请求的结果。手动输入、切换会话、修改配置或卸载插件会取消旧请求，迟到的结果会被丢弃。
 
-默认首次失败后再重试 3 次，共最多 4 次建议生成尝试，每次独立计时。最终失败、取消、空结果和过期结果均静默丢弃，不改写草稿。没有有效建议时，Tab 保留原本行为；Shift+Tab、Ctrl+Tab 等组合键也保留原本行为。
+默认首次失败后再重试 3 次，共最多 4 次建议生成尝试，每次独立计时。最终失败、取消、空结果和过期结果均静默丢弃，不改写草稿。同一已完成回合得到最终结果后不会因短暂的忙碌/空闲切换再次自动请求；需要等待下一个回合。没有有效建议时，Tab 保留原本行为；Shift+Tab、Ctrl+Tab 等组合键也保留原本行为。
 
 ### 上下文整理
 
@@ -117,7 +117,7 @@ CLI 的 `web` 环境和桌面版分别管理插件。使用桌面版时，请按
 <details>
 <summary>展开源码构建与实现说明</summary>
 
-开发环境需要 Node.js 22 或更新版本和 pnpm（DSH 0.3.0 CLI 本身要求 Node.js 24.22.3+（24.x）或 26.13.1+）。目标 SDK 为 DSH `0.3.0-rc.3` / Cordis `4.2.1`。
+开发环境需要 Node.js 22 或更新版本和 pnpm。目标 SDK 为 DSH `0.4.0-rc.1` / Cordis `4.3.0`。
 
 ```sh
 git clone https://github.com/songshuhuoban/dsh-next-input.git
@@ -127,7 +127,7 @@ pnpm check
 npm pack
 ```
 
-构建产物为 `dsh-next-input-0.3.0.tgz`，可通过桌面插件页面安装。CLI Web 环境也可以在构建后执行 `dsh plugin --profile web add .` 安装本地目录。
+构建产物为 `dsh-next-input-0.3.1.tgz`，可通过桌面插件页面安装。CLI Web 环境也可以在构建后执行 `dsh plugin --profile web add .` 安装本地目录。
 
 辅助请求通过 DSH 的模型适配器，并传入当前会话 ID，供服务商适配器处理请求路由。
 
@@ -135,7 +135,7 @@ Host 使用 `ctx.agents` 读取已完成回合，以 `ctx.llm.stream()` 发起�
 
 通信复用 dsh Connection 的认证、取消与 RPC 信封，Host 注册精确的 `/api/next-input/suggest` Fetch 路由。
 
-客户端挂载在 `conversation.input.overlay` 扩展槽，状态来自原生 Session/Input hooks，填入建议使用 `inputActions.captureInsertion()` / `insertText()` 的草稿版本检查。显示和 Tab 监听由所属 composer card 内的 DOM 适配器处理，依赖以下 DSH 0.3 标记：
+客户端挂载在 `conversation.input.overlay` 扩展槽，状态来自原生 Session/Input hooks，填入建议使用 `inputActions.captureInsertion()` / `insertText()` 的草稿版本检查。显示和 Tab 监听由所属 composer card 内的 DOM 适配器处理，依赖以下 DSH 0.4 标记：
 
 ```text
 [data-composer-card]

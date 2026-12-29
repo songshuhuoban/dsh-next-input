@@ -94,7 +94,7 @@ test("typing invalidates immediately and erasing input does not revive the same 
   } finally { controller.dispose(); }
 });
 
-test("busy, round, and session changes clear ready text and abort pending work", async () => {
+test("busy clears ready text without resubmitting the same completed round", async () => {
   const requests: Array<{ signal: AbortSignal; result: ReturnType<typeof deferred<string>> }> = [];
   const controller = new SuggestionController((_request, signal) => {
     const result = deferred<string>();
@@ -110,16 +110,20 @@ test("busy, round, and session changes clear ready text and abort pending work",
     assert.equal(controller.getSnapshot().suggestion, null);
     controller.update(base);
     await flush();
+    assert.equal(requests.length, 1, "returning to idle in the same round must not resubmit a settled suggestion");
+    assert.deepEqual(controller.getSnapshot(), { suggestion: null });
     controller.update({ ...base, roundId: "round-2" });
+    await flush();
+    assert.equal(requests.length, 2);
+    assert.equal(requests[1].signal.aborted, false);
+    await flush();
+    controller.update({ ...base, sessionId: "session-b", roundId: "round-2" });
     assert.equal(requests[1].signal.aborted, true);
     assert.equal(controller.getSnapshot().suggestion, null);
     await flush();
-    controller.update({ ...base, sessionId: "session-b", roundId: "round-2" });
-    assert.equal(requests[2].signal.aborted, true);
-    await flush();
-    requests[3].result.resolve("Current session");
-    requests[1].result.resolve("Old busy transition");
-    requests[2].result.resolve("Old session");
+    assert.equal(requests.length, 3);
+    requests[2].result.resolve("Current session");
+    requests[1].result.resolve("Old round");
     await flush();
     assert.equal(controller.getSnapshot().suggestion, "Current session");
   } finally { controller.dispose(); }
@@ -139,6 +143,9 @@ test("three default retries share logical metadata and failures leave the defaul
     assert.equal(new Set(requests.map(request => request.requestedAt)).size, 1);
     assert.deepEqual(controller.getSnapshot(), { suggestion: null });
     controller.update({ ...base });
+    await flush();
+    controller.update({ ...base, idle: false });
+    controller.update(base);
     await flush();
     assert.equal(requests.length, 4, "a failed request does not loop automatically");
   } finally { controller.dispose(); }

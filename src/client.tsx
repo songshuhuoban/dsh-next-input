@@ -92,6 +92,7 @@ function SuggestionOverlay(props: OverlayProps) {
   const input = props.useInput((state) => state);
   const session = props.useSession((state) => state);
   const pendingInteraction = props.useSessionStatus((state) => state.get(props.sessionId)?.pendingInteraction);
+  const statusRunning = props.useSessionStatus((state) => state.get(props.sessionId)?.running);
   const roundId = props.useRound((value) => value);
   const config = props.useConfig((value) => value);
   const settings = config.value ?? DEFAULT_CONFIG;
@@ -107,7 +108,7 @@ function SuggestionOverlay(props: OverlayProps) {
   const idle = !session.running && !session.removed && session.openState === 'open'
     && !session.awaitingFirstTurn && session.pendingSubmissions.length === 0
     && input.phase === 'plain' && input.queue.length === 0 && pendingInteraction === undefined
-    && session.subagent === null;
+    && statusRunning !== true && session.subagent === null;
   const live = React.useRef({ input, idle, enabled, roundId, draftEmpty });
   live.current = { input, idle, enabled, roundId, draftEmpty };
   const diagnosticState: ClientDiagnostic = config.status !== 'ready' ? 'config-pending'
@@ -227,7 +228,7 @@ function integerField(field: string, minimum: number, maximum: number): Settings
   };
 }
 
-export const inject = ['slots', 'locale', 'configForms', 'sessions', 'connection', 'conversation', 'uiSession', 'uiSession.sessionStatus'];
+export const inject = ['slots', 'locale', 'configForms', 'sessions', 'connection', 'conversation', 'uiSession', 'uiSession:sessionStatus'];
 /** Host and Client have separate Cordis worlds, despite shared declaration names. */
 type ClientContext = Pick<Context, 'effect' | 'slots' | 'locale' | 'configForms'> & {
   sessions: ISessions;
