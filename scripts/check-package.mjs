@@ -6,7 +6,7 @@ import vm from 'node:vm';
 
 const require = createRequire(import.meta.url);
 const manifest = JSON.parse(await readFile('package.json', 'utf8'));
-assert.equal(manifest.engines?.dsh, '^0.3.0-rc.2');
+assert.equal(manifest.engines?.dsh, '^0.4.0-rc.1');
 assert.ok(manifest.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-session-status'));
 const source = await readFile('dist/client.js', 'utf8');
 let record;
@@ -24,7 +24,8 @@ const plugin = record.factory((specifier) => {
 });
 assert.equal(typeof plugin.apply, 'function');
 assert.ok(Array.isArray(plugin.inject));
-assert.ok(plugin.inject.includes('uiSession.sessionStatus'));
+assert.ok(plugin.inject.includes('uiSession:sessionStatus'));
+assert.ok(!plugin.inject.includes('uiSession.sessionStatus'));
 assert.ok(!requestedModules.some((specifier) => specifier.startsWith('node:')));
 
 const host = await import('../dist/index.js');
@@ -32,11 +33,12 @@ assert.equal(typeof host.apply, 'function');
 assert.ok(host.Config);
 assert.ok(Array.isArray(host.inject));
 
-// Fixed command with no interpolated input, so Windows npm.cmd works too.
-const packOutput = execSync('npm pack --dry-run --ignore-scripts --json', {
+// Fixed command with no interpolated input, so Windows pnpm.cmd works too.
+const packOutput = execSync('pnpm --config.ignore-scripts=true pack --dry-run --json', {
   encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
 });
-const paths = new Set(JSON.parse(packOutput)[0].files.map((file) => file.path));
+const packed = JSON.parse(packOutput);
+const paths = new Set((Array.isArray(packed) ? packed[0] : packed).files.map((file) => file.path));
 for (const path of ['dist/index.js', 'dist/client.js', 'dist/types/index.d.ts', 'dist/types/client.d.ts', 'cordis.patch.yml', 'locale/en.json', 'locale/zh.json', 'docs/images/install-gui.png', 'README.md', 'LICENSE']) {
   assert.ok(paths.has(path), `Missing publish artifact: ${path}`);
 }

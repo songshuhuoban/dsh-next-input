@@ -69,6 +69,8 @@ export class SuggestionController {
   private pending: PendingRequest | undefined;
   private sequence = 0;
   private suppressedForRound = false;
+  /** A finished round is requested once; transient idle changes cannot resubmit it. */
+  private settledForRound = false;
   private disposed = false;
   private readonly listeners = new Set<() => void>();
   private readonly maxRetries: number;
@@ -105,11 +107,14 @@ export class SuggestionController {
       || this.context.roundId !== context.roundId;
 
     this.context = Object.freeze({ ...context });
-    if (newRound) this.suppressedForRound = false;
+    if (newRound) {
+      this.suppressedForRound = false;
+      this.settledForRound = false;
+    }
     if (context.text !== "") this.suppressedForRound = true;
 
     if (newRound || !this.isEligible()) this.invalidate();
-    if (this.isEligible() && (newRound || !wasEligible)) this.startRequest();
+    if (this.isEligible() && !this.settledForRound && (newRound || !wasEligible)) this.startRequest();
   }
 
   /** Explicitly replaces the current request or suggestion in the same round. */
@@ -194,6 +199,7 @@ export class SuggestionController {
           const value = await this.runAttempt(request, attempt);
           if (!this.isCurrent(request)) return;
           this.pending = undefined;
+          this.settledForRound = true;
           const suggestion = typeof value === "string" ? value.trim() : "";
           if (!suggestion) {
             this.publish(EMPTY_SNAPSHOT);
@@ -211,6 +217,7 @@ export class SuggestionController {
           try { this.onAttemptFailure?.(error === TIMED_OUT ? 'timeout' : 'failed'); } catch { /* diagnostics cannot break retry */ }
           if (attempt === this.maxRetries) {
             this.pending = undefined;
+            this.settledForRound = true;
             this.publish(EMPTY_SNAPSHOT);
             return;
           }
